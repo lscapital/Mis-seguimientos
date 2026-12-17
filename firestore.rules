@@ -1,0 +1,248 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAgentOwner(agentId) {
+      return isVerifiedUser() && request.auth.uid == agentId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAgentProfile(data, agentId) {
+      return data.keys().hasAll([
+          'agentId', 'displayName', 'email', 'reminderMinutesBefore',
+          'soundEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'agentId', 'displayName', 'email', 'reminderMinutesBefore',
+          'soundEnabled', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.agentId)
+        && data.agentId == agentId
+        && data.agentId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.reminderMinutesBefore is int
+        && data.reminderMinutesBefore >= 0
+        && data.reminderMinutesBefore <= 120
+        && data.soundEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProspect(data, agentId, prospectId) {
+      return data.keys().hasAll([
+          'id', 'agentId', 'firstName', 'lastName', 'cedula', 'phone',
+          'status', 'callAttempts', 'serviceInterest', 'notes',
+          'callbackAt', 'hasPhoto', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'agentId', 'firstName', 'lastName', 'cedula', 'phone',
+          'status', 'callAttempts', 'serviceInterest', 'notes',
+          'callbackAt', 'hasPhoto', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == prospectId
+        && isValidId(data.agentId)
+        && data.agentId == agentId
+        && data.agentId == request.auth.uid
+        && data.firstName is string
+        && data.firstName.size() >= 1
+        && data.firstName.size() <= 80
+        && data.lastName is string
+        && data.lastName.size() <= 80
+        && data.cedula is string
+        && data.cedula.size() <= 30
+        && data.cedula.matches('^[0-9A-Za-z\\- ]*$')
+        && data.phone is string
+        && data.phone.size() >= 4
+        && data.phone.size() <= 24
+        && data.phone.matches('^[0-9+\\-() ]+$')
+        && data.status in ['no_answer', 'follow_up', 'closed']
+        && data.callAttempts is int
+        && data.callAttempts >= 1
+        && data.callAttempts <= 50
+        && data.serviceInterest in [
+          'internet_fibra', 'tv_digital', 'combo_internet_tv', 'empresarial', 'por_definir'
+        ]
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.callbackAt is timestamp
+        && data.hasPhoto is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProspectPhoto(data, agentId, prospectId) {
+      return data.keys().hasAll(['prospectId', 'agentId', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['prospectId', 'agentId', 'dataUrl', 'createdAt'])
+        && isValidId(data.prospectId)
+        && data.prospectId == prospectId
+        && isValidId(data.agentId)
+        && data.agentId == agentId
+        && data.agentId == request.auth.uid
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 25
+        && data.dataUrl.size() <= 120000
+        && data.dataUrl.matches('^data:image/(jpeg|webp|png);base64,.*')
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /agents/{agentId} ---
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId) && isAgentOwner(agentId);
+      allow list: if false;
+
+      allow create: if isValidId(agentId)
+        && isAgentOwner(agentId)
+        && isValidAgentProfile(incoming(), agentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(agentId)
+        && isAgentOwner(agentId)
+        && isValidAgentProfile(incoming(), agentId)
+        && incoming().agentId == existing().agentId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'reminderMinutesBefore', 'soundEnabled', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // --- Subcollection: /agents/{agentId}/prospects/{prospectId} ---
+      match /prospects/{prospectId} {
+        allow get: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && existing().agentId == request.auth.uid;
+
+        allow list: if isValidId(agentId)
+          && isAgentOwner(agentId)
+          && resource.data.agentId == request.auth.uid;
+
+        allow create: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && isValidProspect(incoming(), agentId, prospectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/agents/$(agentId));
+
+        allow update: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && isValidProspect(incoming(), agentId, prospectId)
+          && existing().agentId == request.auth.uid
+          && existing().status != 'closed'
+          && incoming().id == existing().id
+          && incoming().agentId == existing().agentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit details / notes / callback
+            (
+              incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'firstName', 'lastName', 'cedula', 'phone',
+                'serviceInterest', 'notes', 'callbackAt', 'hasPhoto', 'updatedAt'
+              ])
+            ) ||
+            // Action: Log another call attempt / reschedule callback
+            (
+              incoming().status == existing().status
+              && incoming().callAttempts >= existing().callAttempts
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'callbackAt', 'callAttempts', 'notes', 'updatedAt'
+              ])
+            ) ||
+            // Action: Transition from no_answer to follow_up
+            (
+              existing().status == 'no_answer'
+              && incoming().status == 'follow_up'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'serviceInterest', 'notes', 'callbackAt', 'callAttempts', 'updatedAt'
+              ])
+            ) ||
+            // Action: Close / complete prospect
+            (
+              incoming().status == 'closed'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'notes', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && existing().agentId == request.auth.uid;
+      }
+
+      // --- Subcollection: /agents/{agentId}/prospectPhotos/{prospectId} ---
+      match /prospectPhotos/{prospectId} {
+        allow get: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && existing().agentId == request.auth.uid;
+
+        allow list: if false;
+
+        allow create: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && isValidProspectPhoto(incoming(), agentId, prospectId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/agents/$(agentId)/prospects/$(prospectId));
+
+        allow update: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && isValidProspectPhoto(incoming(), agentId, prospectId)
+          && existing().agentId == request.auth.uid
+          && incoming().prospectId == existing().prospectId
+          && incoming().agentId == existing().agentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl'])
+          && exists(/databases/$(database)/documents/agents/$(agentId)/prospects/$(prospectId));
+
+        allow delete: if isValidId(agentId)
+          && isValidId(prospectId)
+          && isAgentOwner(agentId)
+          && existing().agentId == request.auth.uid;
+      }
+    }
+  }
+}

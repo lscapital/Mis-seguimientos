@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "AgentProfile": {
+      "title": "AgentProfile",
+      "description": "Private configuration and identity record for an individual Metrocom sales agent.",
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the agent.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Agent display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google email of the agent.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "reminderMinutesBefore": {
+          "type": "integer",
+          "description": "Minutes before callback time to trigger reminder alerts."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether audio notification chime is enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "agentId",
+        "displayName",
+        "email",
+        "reminderMinutesBefore",
+        "soundEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Prospect": {
+      "title": "Prospect",
+      "description": "A Metrocom Costa Rica prospect tracked privately by an individual agent.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document ID of the prospect.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "agentId": {
+          "type": "string",
+          "description": "Owner agent UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "firstName": {
+          "type": "string",
+          "description": "Prospect first name(s).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lastName": {
+          "type": "string",
+          "description": "Prospect last name(s).",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "cedula": {
+          "type": "string",
+          "description": "Costa Rican national ID (cédula / DIMEX).",
+          "minLength": 0,
+          "maxLength": 30,
+          "pattern": "^[0-9A-Za-z\\- ]*$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Costa Rican phone number.",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-() ]+$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Current prospect callback state.",
+          "enum": ["no_answer", "follow_up", "closed"]
+        },
+        "callAttempts": {
+          "type": "integer",
+          "description": "Number of call attempts logged."
+        },
+        "serviceInterest": {
+          "type": "string",
+          "description": "Metrocom Costa Rica service of interest.",
+          "enum": [
+            "internet_fibra",
+            "tv_digital",
+            "combo_internet_tv",
+            "empresarial",
+            "por_definir"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Agent follow-up notes.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "callbackAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Scheduled callback date and time."
+        },
+        "hasPhoto": {
+          "type": "boolean",
+          "description": "Whether a captured reference photo exists."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "agentId",
+        "firstName",
+        "lastName",
+        "cedula",
+        "phone",
+        "status",
+        "callAttempts",
+        "serviceInterest",
+        "notes",
+        "callbackAt",
+        "hasPhoto",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProspectPhoto": {
+      "title": "ProspectPhoto",
+      "description": "Compact compressed reference photo captured from the agent camera for a prospect.",
+      "type": "object",
+      "properties": {
+        "prospectId": {
+          "type": "string",
+          "description": "ID of the parent prospect document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "agentId": {
+          "type": "string",
+          "description": "Owner agent UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Compressed JPEG/WebP data URL thumbnail.",
+          "minLength": 20,
+          "maxLength": 120000,
+          "pattern": "^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "prospectId",
+        "agentId",
+        "dataUrl",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AgentProfile" },
+      "description": "Private agent profile and notification preferences, isolated to agentId == request.auth.uid."
+    },
+    "/agents/{agentId}/prospects/{prospectId}": {
+      "schema": { "$ref": "#/entities/Prospect" },
+      "description": "Private queue of no-answer and follow-up prospects owned by agentId."
+    },
+    "/agents/{agentId}/prospectPhotos/{prospectId}": {
+      "schema": { "$ref": "#/entities/ProspectPhoto" },
+      "description": "On-demand compressed camera snapshot linked atomically to a prospect."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Metrocom Seguimiento",
+  "description": "Control privado de llamadas, captura con cámara y recordatorios de seguimiento para agentes de Metrocom Costa Rica.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
